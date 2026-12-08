@@ -1,4 +1,13 @@
-# Ticket Index
+# Ticket index (`project/`)
 
-- [ticket-001](project/ticket-001/README.md): Adopt wellmanifest/new-project 0.20.35
-- [ticket-002](project/ticket-002/README.md): add autoupdate support
+This file indexes governance tickets without taking ownership of
+`project/README.md`, which may belong to an analysis generator.
+
+<!-- AUTO:TICKET_INDEX:START -->
+| Ticket ID | Spec | Preprompt | Human input | Agent plans | Agent logs | Changelog |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **ticket-001** | [`README.md`](./ticket-001/README.md) | - | - | - | - | - |
+| **ticket-002** | [`README.md`](./ticket-002/README.md) | - | - | - | - | - |
+| **ticket-003** | [`README.md`](./ticket-003/README.md) | - | - | - | - | - |
+| **ticket-005** | [`README.md`](./ticket-005/README.md) | - | - | - | - | - |
+<!-- AUTO:TICKET_INDEX:END -->
