@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from nlp2env import __version__
+from nlp2env.version import version_report
 
 from nlp2env.env_file import EnvFile, mask_value, resolve_env_path
 from nlp2env.validators import validate_key_value
@@ -592,8 +592,11 @@ def build_mcp() -> Any:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="nlp2env-mcp")
-    parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
+    parser = argparse.ArgumentParser(
+        prog="nlp2env-mcp",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("-V", "--version", action="version", version=version_report("nlp2env-mcp"))
     parser.parse_args(argv)
     build_mcp().run(transport="stdio")
 
