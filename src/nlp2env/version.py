@@ -16,6 +16,7 @@ import json
 import os
 import re
 import subprocess
+import tarfile
 import zipfile
 from datetime import datetime, timezone
 from importlib import metadata
@@ -146,22 +147,50 @@ def newest_artifact(root: Path | None = None) -> Path | None:
     return max(artifacts, key=lambda p: (p.stat().st_mtime, p.suffix == ".whl", p.name))
 
 
+def _normalize_member(name: str) -> str:
+    """Strip the distribution prefix and optional src/ segment of an archive member."""
+    parts = name.split("/")
+    if parts and re.match(r"^[A-Za-z0-9_.-]+-\d", parts[0]):
+        parts = parts[1:]
+    if parts and parts[0] == "src":
+        parts = parts[1:]
+    return "/".join(parts)
+
+
+def _packaged_entries(artifact: Path) -> dict[str, bytes]:
+    """Packaged Python modules of a wheel or sdist, keyed by source-relative path."""
+    entries: dict[str, bytes] = {}
+    if artifact.suffix == ".whl":
+        with zipfile.ZipFile(artifact) as archive:
+            for name in archive.namelist():
+                if name.endswith(".py"):
+                    entries[_normalize_member(name)] = archive.read(name)
+        return entries
+    with tarfile.open(artifact, "r:gz") as archive:
+        for member in archive.getmembers():
+            if not member.isfile() or not member.name.endswith(".py"):
+                continue
+            handle = archive.extractfile(member)
+            if handle is not None:
+                entries[_normalize_member(member.name)] = handle.read()
+    return entries
+
+
 def artifact_parity(artifact: Path, source_root: Path | None = None) -> str:
     """Byte-for-byte parity of the packaged modules against the source tree.
 
     Returns "match", "differs" or "unknown" when parity cannot be established
-    (non-wheel artifact, no source tree, unreadable archive).
+    (unsupported artifact, no source tree, unreadable archive).
     """
-    if artifact.suffix != ".whl":
+    if artifact.suffix not in (".whl", ".gz"):
         return "unknown"
     source_root = source_root or _source_root()
     if source_root is None:
         return "unknown"
     packages = {p.name for p in source_root.iterdir() if p.is_dir() and (p / "__init__.py").is_file()}
     try:
-        with zipfile.ZipFile(artifact) as archive:
-            packaged = {name: archive.read(name) for name in archive.namelist() if name.endswith(".py")}
-    except (OSError, KeyError, zipfile.BadZipFile):
+        packaged = _packaged_entries(artifact)
+    except (OSError, KeyError, tarfile.TarError, zipfile.BadZipFile):
         return "unknown"
 
     source_files = {

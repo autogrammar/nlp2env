@@ -6,9 +6,11 @@ distribution metadata and the newest dist/ artifact with its byte parity.
 
 from __future__ import annotations
 
+import io
 import os
 import subprocess
 import sys
+import tarfile
 import zipfile
 from importlib import metadata
 from pathlib import Path
@@ -41,6 +43,14 @@ def _write_wheel(path: Path, entries: dict[str, bytes]) -> None:
     with zipfile.ZipFile(path, "w") as archive:
         for name, data in entries.items():
             archive.writestr(name, data)
+
+
+def _write_sdist(path: Path, entries: dict[str, bytes]) -> None:
+    with tarfile.open(path, "w:gz") as archive:
+        for name, data in entries.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
 
 
 def _source_entries(source_root: Path) -> dict[str, bytes]:
@@ -151,10 +161,44 @@ def test_artifact_parity_detects_match_and_drift(tmp_path: Path) -> None:
     assert version_module.artifact_parity(stale, source_root) == "differs"
 
 
-def test_artifact_parity_unknown_for_non_wheel(tmp_path: Path) -> None:
-    sdist = tmp_path / "nlp2env-0.0.0.tar.gz"
-    sdist.write_bytes(b"not-a-wheel")
-    assert version_module.artifact_parity(sdist) == "unknown"
+def test_artifact_parity_detects_match_and_drift_for_sdist(tmp_path: Path) -> None:
+    source_root = tmp_path / "src"
+    package = source_root / "nlp2env"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_bytes(b"")
+    (package / "module.py").write_bytes(b"VALUE = 1\n")
+
+    matching = tmp_path / "nlp2env-0.0.0.tar.gz"
+    _write_sdist(
+        matching,
+        {
+            "nlp2env-0.0.0/src/nlp2env/__init__.py": b"",
+            "nlp2env-0.0.0/src/nlp2env/module.py": b"VALUE = 1\n",
+        },
+    )
+    assert version_module.artifact_parity(matching, source_root) == "match"
+
+    differing = tmp_path / "nlp2env-0.0.1.tar.gz"
+    _write_sdist(
+        differing,
+        {
+            "nlp2env-0.0.1/src/nlp2env/__init__.py": b"",
+            "nlp2env-0.0.1/src/nlp2env/module.py": b"VALUE = 2\n",
+        },
+    )
+    assert version_module.artifact_parity(differing, source_root) == "differs"
+
+
+def test_artifact_parity_unknown_for_unsupported_artifact(tmp_path: Path) -> None:
+    notes = tmp_path / "notes.txt"
+    notes.write_bytes(b"not-an-artifact")
+    assert version_module.artifact_parity(notes) == "unknown"
+
+
+def test_artifact_parity_unknown_for_unreadable_archive(tmp_path: Path) -> None:
+    broken = tmp_path / "nlp2env-0.0.0.tar.gz"
+    broken.write_bytes(b"not-an-archive")
+    assert version_module.artifact_parity(broken) == "unknown"
 
 
 def test_version_report_states_source_installed_and_built(tmp_path: Path) -> None:
